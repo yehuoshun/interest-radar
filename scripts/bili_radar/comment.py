@@ -13,8 +13,9 @@ from datetime import datetime
 from bili_radar.client import csrf_from_cookie, get, wbi_keys, wbi_sign
 from bili_radar.core import API, UA, cookie_path, die, load_cookie, read_config, state_dir
 from bili_radar.gates import (_ago_h, _record_write, _write_cooldown, _write_fail,
-                   _write_gate, atomic_write_config, backup_config, mention_log,
-                   note_failure, write_log)
+                   _write_gate, atomic_write_config, backup_config, fuse_if_soft_blocked,
+                   mention_log, note_failure, pending_visibility, record_visibility,
+                   soft_block_count, visibility_log, write_log)
 
 
 def post_reply(bv: str, aid: int, text: str, reply_to, cookie: str, jct: str):
@@ -113,16 +114,10 @@ def cmd_reply(a):
                 pass
         die(f"发评论被拒：code={res.get('code')} msg={res.get('message')}（累计失败 {hits} 次）", 9)
     rpid = ((res.get("data") or {}).get("rpid_str") or (res.get("data") or {}).get("rpid"))
-    # 发完自检：匿名看不看得到（阿瓦隆拦了就记一行，别人看得到才算真发出去）
-    time.sleep(3)
+    # 发完不再当场 3 秒查可见性（2026-12-12）：审核延迟会假阴，且顶层列表查不准。
+    # 当场只记「未定」，交给 `radar.py visibility-check` 过宽限期后复查并回写。
     vis = None
-    try:
-        # ⚠️ visible_anon 只查顶层评论；楼中楼查不准 → 标 None（未验证）
-        if not getattr(a, "reply_to", None):
-            vis = visible_anon(a.bv, str(rpid), pages=2)
-    except Exception:  # noqa: BLE001
-        vis = None
-    note = {True: "公开可见", False: "匿名不可见（可能被拦/审核中）", None: "未验证"}[vis]
+    note = "未验证（待复查：radar.py visibility-check）"
     # 楼中楼回复记 `replied`（不含 mentioned），不触发阰③「同一视频只发一条」——
     # 那道闸只管「主动 @ 推荐」，而回复主号 @ 我的指令是另一类行为。
     kind = "replied" if getattr(a, "reply_to", None) else "mentioned"
@@ -136,6 +131,12 @@ def cmd_reply(a):
                              **({"reply_to": str(a.reply_to)} if getattr(a, "reply_to", None) else {})},
                             ensure_ascii=False) + "\n")
     out.update({"posted": True, "rpid": rpid, "visible_anon": vis, "verdict": note})
+    # 硬失败之外的软拦（code=0 但匿名不可见）只有在复查之后才算数；
+    # 但历史上攒的软拦已经够多时，这一次发出就顺手熔断（不必等复查）。
+    try:
+        fuse_if_soft_blocked(d, "mention")
+    except BaseException:  # noqa: BLE001 —— 熔断是降级路径，绝不能炸主流程
+        pass
     print(json.dumps(out, ensure_ascii=False, indent=2))
 
 
@@ -318,17 +319,17 @@ def cmd_comment(a):
         n = _write_fail(d, "comment")
         die(f"发评论被拒：code={res.get('code')} msg={res.get('message')}（累计失败 {n} 次）", 9)
     rpid = ((res.get("data") or {}).get("rpid_str") or (res.get("data") or {}).get("rpid"))
-    time.sleep(3)
+    # 同上：当场不判可见性（审核延迟会假阴），只记未定，交给 visibility-check 复查。
     vis = None
-    try:
-        vis = visible_anon(a.bv, str(rpid), pages=2)
-    except Exception:  # noqa: BLE001
-        vis = None
-    note = {True: "公开可见", False: "匿名不可见（可能被拦/审核中）", None: "未验证"}[vis]
+    note = "未验证（待复查：radar.py visibility-check）"
     _record_write(d, {"ts": datetime.now().isoformat(timespec="seconds"),
                       "kind": "comment", "bv": a.bv, "rpid": str(rpid), "chars": len(text),
                       "visible_anon": vis})
     out.update({"posted": True, "rpid": str(rpid), "visible_anon": vis, "verdict": note})
+    try:
+        fuse_if_soft_blocked(d, "comment")
+    except BaseException:  # noqa: BLE001
+        pass
     print(json.dumps(out, ensure_ascii=False, indent=2))
 
 
@@ -374,5 +375,42 @@ def cmd_check_reply(a):
     v = visible_anon(a.bv, a.rpid)
     verdict = {True: "公开可见 ✅", False: "匿名看不到 ⚠️（可能被阿瓦隆拦/审核中，主号自己能看到不代表公开）",
                None: "查询失败（网络/风控）"}[v]
+    try:
+        record_visibility(state_dir(), a.bv, a.rpid, v)
+    except Exception:  # noqa: BLE001
+        pass
     print(json.dumps({"bvid": a.bv, "rpid": a.rpid, "visible_anon": v, "verdict": verdict},
                      ensure_ascii=False, indent=2))
+
+
+def cmd_visibility_check(a):
+    """批量复查待验证的写操作（默认空跑，--yes 才真查并落账）。
+
+    来历（2026-12-12）：发完 3 秒当场查太早（审核延迟会假阴），而阿瓦隆软拦是
+    code=0 的「成功」，不进失败计数。这里过宽限期（默认 30 分钟）后复查，
+    结果写 visibility-log.jsonl；24 小时内累计 3 次「匿名不可见」→ 自动关写开关 + ALERTS.md。
+    """
+    d = state_dir()
+    todo = pending_visibility(d, grace_sec=a.grace_min * 60)
+    if a.limit > 0:
+        todo = todo[:a.limit]
+    res = []
+    if a.yes:
+        for t in todo:
+            try:
+                v = visible_anon(t["bv"], t["rpid"], pages=2)
+            except Exception:  # noqa: BLE001
+                v = None
+            record_visibility(d, t["bv"], t["rpid"], v)
+            res.append({**t, "visible_anon": v})
+    n = soft_block_count(d)
+    out = {"dry_run": not a.yes, "pending": len(todo), "results": res,
+           "soft_blocks_24h": n, "threshold": 3}
+    if a.yes and n >= 3:
+        try:
+            fuse_if_soft_blocked(d, "mention")
+            fuse_if_soft_blocked(d, "comment")
+        except BaseException:  # noqa: BLE001
+            pass
+        out["fused"] = True
+    print(json.dumps(out, ensure_ascii=False, indent=2))
