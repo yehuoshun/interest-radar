@@ -12,7 +12,7 @@ from datetime import datetime
 
 from bili_radar.client import csrf_from_cookie, get, post_form
 from bili_radar.core import API, UA, cookie_path, die, load_cookie, read_config, state_dir
-from bili_radar.gates import _record_write, _write_cooldown, _write_fail, _write_gate
+from bili_radar.gates import _record_write, _write_cooldown, _write_fail, _write_gate, write_gap
 
 
 def cmd_msg(a):
@@ -48,7 +48,7 @@ def cmd_msg(a):
         print(json.dumps(out, ensure_ascii=False, indent=2))
         print("（干跑：要真发请加 --yes）", file=sys.stderr)
         return
-    _write_cooldown(state_dir(), float(read_config().get("write", {}).get("cooldown_sec", 120) or 120))
+    _write_cooldown(state_dir(), *write_gap(state_dir()))
     dev = "".join(_random.choice("0123456789ABCDEF") for _ in range(8))
     dev_id = f"{dev}-{dev[:4]}-{dev[4:]}-{dev[:4]}-{dev + dev[:4]}"[:36]
     fields = {

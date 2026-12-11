@@ -7,6 +7,7 @@
 """
 import json
 import os
+import random
 import re
 import shutil
 import time
@@ -121,10 +122,14 @@ def write_log(d):
     return out
 
 
-def _write_cooldown(d, min_gap: float = 120.0):
-    """写冷却（2026-10-27 对齐 whale）：距上一次写操作（评论/动态/私信/@）不足 min_gap 秒 → die。
+def _write_cooldown(d, min_gap: float = 120.0, max_gap: float = 0.0):
+    """写冷却：距上一次写操作（评论/动态/私信/@）不足 min_gap 秒 → die。
 
     只查真发（账本里记的 ts 都是发出去的）；干跑不算。删除类（dynamic-del）不冷却（纠错优先）。
+
+    max_gap（2026-12-12）：给「不像定时器」用的随机间隔上界。min_gap 是硬下限，
+    实际要求的间隔在 [min_gap, max_gap] 里随机掷一次再比；<= min_gap 时就是固定间隔。
+    掷的是「这一次要等多久」，掷完不比当前 gap 小就放行。
     """
     last = None
     for f in (d / "write-log.jsonl", d / "mention-log.jsonl"):
@@ -143,9 +148,24 @@ def _write_cooldown(d, min_gap: float = 120.0):
             except Exception:  # noqa: BLE001
                 pass
     if last is not None:
+        need = min_gap
+        if max_gap and max_gap > min_gap:
+            need = random.uniform(min_gap, max_gap)
         gap = (datetime.now() - last).total_seconds()
-        if gap < min_gap:
-            die(f"写冷却：距上一次写仅 {gap:.0f}s（要求 ≥ {min_gap:.0f}s）—— 防连击，稍后再发", 12)
+        if gap < need:
+            die(f"写冷却：距上一次写仅 {gap:.0f}s（本次要求 ≥ {need:.0f}s）—— 防连击，稍后再发", 12)
+
+
+def write_gap(d) -> tuple:
+    """按 config 算出这次写要等的最小/最大间隔（秒）。
+
+    write.cooldown_sec 是下限；write.cooldown_jitter_sec > 0 时在
+    [cooldown_sec, cooldown_sec + jitter] 里随机等，避免固定节拍。
+    """
+    w = read_config().get("write") or {}
+    lo = float(w.get("cooldown_sec", 120) or 120)
+    extra = float(w.get("cooldown_jitter_sec") or 0)
+    return lo, lo + extra
 
 
 def _write_gate(kind: str, rate: bool = True) -> dict:

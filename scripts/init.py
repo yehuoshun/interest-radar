@@ -54,6 +54,10 @@ DEFAULT_CONFIG = {
     },
     "write": {
         "cooldown_sec": 120,
+        # 随机加时（秒）：每次写操作实际要等的间隔在
+        # [cooldown_sec, cooldown_sec + cooldown_jitter_sec] 里随机掷
+        # —— 固定节拍本身就是机器味，0 = 不加随机（旧行为）
+        "cooldown_jitter_sec": 0,
         "comment": {"enabled": False, "per_hour": 3, "per_day": 0,
                     "same_video_once": True, "forbid": []},
         "dynamic": {"enabled": False, "per_hour": 1, "per_day": 3, "forbid": []},

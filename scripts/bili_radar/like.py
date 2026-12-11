@@ -17,7 +17,7 @@ from datetime import datetime
 from bili_radar.client import csrf_from_cookie, get, post_form
 from bili_radar.core import API, cookie_path, die, load_cookie, read_config, state_dir
 from bili_radar.gates import (_record_write, _write_cooldown, _write_fail, _write_gate,
-                              write_log)
+                              write_log, write_gap)
 
 
 def cmd_like(a):
@@ -46,7 +46,7 @@ def cmd_like(a):
         return
 
     if not cancel:
-        _write_cooldown(d, float(read_config().get("write", {}).get("cooldown_sec", 120) or 120))
+        _write_cooldown(d, *write_gap(d))
     res = post_form(f"{API}/x/web-interface/archive/like",
                     {"aid": aid, "like": like, "csrf": jct}, cookie,
                     f"https://www.bilibili.com/video/{a.bv}")

@@ -13,7 +13,7 @@ from datetime import datetime
 from bili_radar.client import csrf_from_cookie, get
 from bili_radar.comment import post_reply
 from bili_radar.core import API, cookie_path, die, load_cookie, read_config, state_dir
-from bili_radar.gates import _write_cooldown
+from bili_radar.gates import _write_cooldown, write_gap
 
 
 def drafts_file():
@@ -161,7 +161,7 @@ def cmd_draft(a):
                               "aid": v["aid"], "reply_to": rec["rpid"], "text": text,
                               "提示": "加 --yes 真发"}, ensure_ascii=False, indent=2))
             return
-        _write_cooldown(d, float(read_config().get("write", {}).get("cooldown_sec", 120) or 120))
+        _write_cooldown(d, *write_gap(d))
         res = post_reply(rec["bv"], v["aid"], text, rec["rpid"], cookie, jct)
         if res.get("code") != 0:
             rec["fail_count"] = int(rec.get("fail_count") or 0) + 1

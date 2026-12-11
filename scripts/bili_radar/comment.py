@@ -15,7 +15,7 @@ from bili_radar.core import API, UA, cookie_path, die, load_cookie, read_config,
 from bili_radar.gates import (_ago_h, _record_write, _write_cooldown, _write_fail,
                    _write_gate, atomic_write_config, backup_config, fuse_if_soft_blocked,
                    mention_log, note_failure, pending_visibility, record_visibility,
-                   soft_block_count, visibility_log, write_log)
+                   soft_block_count, visibility_log, write_log, write_gap)
 
 
 def post_reply(bv: str, aid: int, text: str, reply_to, cookie: str, jct: str):
@@ -79,7 +79,11 @@ def cmd_reply(a):
     if not jct:
         die("cookie 里没有 bili_jct（csrf）—— 没法发评论", 6)
 
-    text = (a.text or f"@{name} 这个值得看一眼").strip()
+    # 2026-12-12：不再有默认文案。兜底句「@某人 这个值得看一眼」人人一个样，正是 AI 味的来源；
+    # 没话说就别 @（@ 是最贵的动作：通知 + 两号关联）。楼中楼回复必须有正文才礼貌。
+    text = (a.text or "").strip()
+    if not text:
+        die("闸④：正文为空 —— @ 必须自己写一句具体的话（没有默认模板了），实在没话说就别 @", 7)
     if name not in text:
         text = f"@{name} {text}"
     if len(text) > 150:
@@ -98,7 +102,7 @@ def cmd_reply(a):
         print("（干跑：要真发请加 --yes）", file=sys.stderr)
         return
 
-    _write_cooldown(d, float(read_config().get("write", {}).get("cooldown_sec", 120) or 120))
+    _write_cooldown(d, *write_gap(d))
     res = post_reply(a.bv, aid, text, getattr(a, "reply_to", None), cookie, jct)
     if res.get("code") != 0:
         # 风控类错误计数：连续失败就把开关关了（防账号被爆），等人来看
@@ -303,7 +307,7 @@ def cmd_comment(a):
         print(json.dumps(out, ensure_ascii=False, indent=2))
         print("（干跑：要真发请加 --yes）", file=sys.stderr)
         return
-    _write_cooldown(d, float(read_config().get("write", {}).get("cooldown_sec", 120) or 120))
+    _write_cooldown(d, *write_gap(d))
     fields = {"type": 1, "oid": aid, "message": text, "csrf": jct,
               "plat": 1, "ordering": "heat"}
     body = urllib.parse.urlencode(fields).encode()

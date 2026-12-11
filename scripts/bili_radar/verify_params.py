@@ -29,7 +29,7 @@ from bili_radar.gates import _ago_h, mention_log, write_log
 NOT_CONSUMED = [
     ("mention.per_round", "代码闸只读 per_hour/per_day，per_round 从不入闸", "P#6"),
     ("mention.min_score", "全代码+tests 零引用；SKILL.md 只写「≥ min_score」不写数值，无人知道 17", "P#4"),
-    ("mention.template", "comment.py 用硬编码兜底「@{name} 这个值得看一眼」", "P#5"),
+    ("mention.template", "2026-12-12 起连兜底文案都删了（@ 必须显式 --text），template 更不会被读", "P#5"),
 ]
 
 # max_subtitles_per_round：B2（2026-11-02）已从 config 删除（老板 10-27 已拍板取消字幕上限）
@@ -73,7 +73,10 @@ def _norm_ts(v):
 
 
 def _check_cooldown(cfg, d):
-    min_gap = float((cfg.get("write") or {}).get("cooldown_sec", 120) or 120)
+    w = cfg.get("write") or {}
+    min_gap = float(w.get("cooldown_sec", 120) or 120)
+    jitter = float(w.get("cooldown_jitter_sec") or 0)
+    label = f"{min_gap:.0f}s" + (f" + 随机 {jitter:.0f}s" if jitter > 0 else "")
     # 只对账最近 7 天：写冷却 2026-10-27 才引入，更早的密集 @（10-15 每轮连发）是旧行为，不算今天的 conflict
     cutoff = datetime.now() - timedelta(days=7)
     recs = []
@@ -91,13 +94,13 @@ def _check_cooldown(cfg, d):
                     continue
     recs.sort()
     if not recs:
-        return [("write.cooldown_sec", f"{min_gap:.0f}s", "无写记录", "pending")]
+        return [("write.cooldown_sec", label, "无写记录", "pending")]
     gaps = [(recs[i + 1] - recs[i]).total_seconds() for i in range(len(recs) - 1)]
     bad = [g for g in gaps if 0 < g < min_gap]
     if bad:
-        return [("write.cooldown_sec", f"{min_gap:.0f}s",
-                 f"发现 {len(bad)} 次相邻写间隔 {min(bad):.0f}s < 上限", "conflict")]
-    return [("write.cooldown_sec", f"{min_gap:.0f}s", f"{len(recs)} 条写记录全部满足", "adopted")]
+        return [("write.cooldown_sec", label,
+                 f"发现 {len(bad)} 次相邻写间隔 {min(bad):.0f}s < 下限", "conflict")]
+    return [("write.cooldown_sec", label, f"{len(recs)} 条写记录全部满足下限", "adopted")]
 
 
 def _check_write_kinds(cfg, d):
