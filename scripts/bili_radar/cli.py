@@ -35,7 +35,8 @@ from bili_radar.cfg_tool import (cmd_cfg_approve, cmd_cfg_proposals, cmd_cfg_pro
 from bili_radar.history import (append_change, append_observe, append_rollback,
                    cmd_cfg_log, cmd_cfg_observe, diff_params)
 from bili_radar.comment import (anon_get, cmd_check_reply, cmd_comment, cmd_comment_check,
-                     cmd_rate, cmd_reply, fetch_hot_comments, post_reply, visible_anon)
+                     cmd_rate, cmd_reply, cmd_visibility_check, fetch_hot_comments, post_reply,
+                     visible_anon)
 from bili_radar.draft import cmd_draft, drafts_file, load_drafts, save_drafts
 from bili_radar.dynamic import cmd_dynamic, cmd_dynamic_del
 from bili_radar.feedback import cmd_engagement, cmd_feedback, cmd_stats
@@ -118,6 +119,15 @@ def build_parser():
     s.add_argument("--bv", required=True)
     s.add_argument("--rpid", required=True)
     s.set_defaults(fn=cmd_check_reply)
+
+    s = sub.add_parser("visibility-check")
+    s.add_argument("--yes", action="store_true",
+                   help="真查（默认空跑，只列待复查的）")
+    s.add_argument("--grace-min", dest="grace_min", type=int, default=30,
+                   help="发出后至少过多少分钟才复查（默认 30，审核延迟期不判死）")
+    s.add_argument("--limit", type=int, default=5,
+                   help="一次最多复查几条（默认 5，0 = 不限）")
+    s.set_defaults(fn=cmd_visibility_check)
 
     s = sub.add_parser("rate")
     s.add_argument("--per-round", dest="per_round", type=int)

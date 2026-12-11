@@ -67,10 +67,10 @@ graph TD
 | `schedule.py` | 208 | 打印调度的 rrule + prompt（all / valley / night / `--every-minutes` / `--random-minute`）—— 替代 OpenClaw 版 `apply-cron.py`（已删） | `TZ:47` `HOURS:48` `DESC:54` `MINUTE_LO:62` `RANDOM_LEAD_MINUTES:64` `pick_minute:67` `next_start:78` `build_rrule:92` `INTERVAL_MODE_RE:101` `build_interval_rrule:110` `describe:122` `plan:129` `prompt_text:137` `save_state:144` `main:162` |
 | `bili_radar/core.py` | 132 | 基建，零依赖 | `UA:31` `API:33` `REPO_ROOT:36` `COOKIE_NAME:38` `LEGACY_COOKIE:39` `die:47` `enable_utf8_stdout:52` `workspace_root:70` `state_dir:78` `ensure_state_dir:85` `cookie_candidates:91` `cookie_path:101` `load_cookie:111` `read_config:123` `clean:131` |
 | `bili_radar/client.py` | 173 | 请求层 | `MIX:19` `_BACKOFF:25` `_retry_sleep:28` `_note_ok:33` `_note_fail:37` `get:43` `wbi_keys:92` `wbi_sign:100` `csrf_from_cookie:106` `post_json:111` `post_form:144` |
-| `bili_radar/gates.py` | 144 | 写闸 | `note_failure:15` `write_log:33` `_write_cooldown:46` `_write_gate:73` `_write_fail:95` `_record_write:123` `mention_log:128` `_ago_h:141` |
-| `bili_radar/cli.py` | 260 | argparse 路由 + re-export | `build_parser:48`（`main:252` 只做 parse + dispatch；各 `add_parser` 见 3 节） |
+| `bili_radar/gates.py` | 343 | 写闸 | `note_failure:93` `write_log:111` `_write_cooldown:124` `_write_gate:151` `_write_fail:173` `_record_write:203` `_read_jsonl:218` `visibility_log:234` `record_visibility:239` `pending_visibility:248` `soft_block_count:281` `fuse_if_soft_blocked:287` `_alert:317` `mention_log:326` `_ago_h:339` |
+| `bili_radar/cli.py` | 271 | argparse 路由 + re-export | `build_parser:49`（`main:262` 只做 parse + dispatch；各 `add_parser` 见 3 节） |
 | `bili_radar/browse.py` | 280 | 浏览域（首页推荐流 `cmd_feed`、平台已赞 `cmd_liked`、字幕 `cmd_sub` + 字幕折行 `fold_text`） | `cmd_check:15` `cmd_search:31` `cmd_feed:70` `cmd_liked:111` `fetch_subtitle_text:122` `FOLD_CHARS:146` `_break_index:153` `fold_text:163` `_desc_fields:189` `cmd_desc:207` `cmd_sub:225` `cmd_seen:256` |
-| `bili_radar/comment.py` | 378 | 评论域（最大） | `post_reply:20` `cmd_reply:39` `cmd_rate:142` `fetch_hot_comments:185` `cmd_comment_check:199` `cmd_comment:249` `anon_get:335` `visible_anon:346` `cmd_check_reply:373` |
+| `bili_radar/comment.py` | 416 | 评论域（最大） | `post_reply:21` `cmd_reply:40` `cmd_rate:143` `fetch_hot_comments:186` `cmd_comment_check:200` `cmd_comment:250` `anon_get:336` `visible_anon:347` `cmd_check_reply:374` `cmd_visibility_check:386` |
 | `bili_radar/draft.py` | 184 | 草稿审核状态机 | `drafts_file:19` `load_drafts:23` `save_drafts:38` `cmd_draft:44` |
 | `bili_radar/notify.py` | 198 | 通知 / 私信读写 | `cmd_msg:18` `cmd_dm:73` `cmd_notify:135` `radar_unread:198` |
 | `bili_radar/dynamic.py` | 77 | 动态发/删 | `cmd_dynamic:15` `cmd_dynamic_del:59` |
@@ -94,25 +94,26 @@ graph TD
 | `search` | 55 | `cmd_search` | `browse.py:31` |
 | `sub`（`--max-chars` `--wrap` 折行宽度，0=不折） | 63 | `cmd_sub` | `browse.py:225`（折行 `fold_text` `browse.py:163`） |
 | `seen` (check/add) | 68 | `cmd_seen` | `browse.py:173` |
-| `reply`（@主号/楼中楼） | 73 | `cmd_reply` | `comment.py:39` |
+| `reply`（@主号/楼中楼） | 82 | `cmd_reply` | `comment.py:40` |
 | `feed`（首页推荐流，只读） | 80 | `cmd_feed` | `browse.py:70` |
 | `liked`（平台侧是否已赞，只读） | 85 | `cmd_liked` | `browse.py:111` |
 | `like`（点赞/取消赞） | 89 | `cmd_like` | `like.py:23` |
 | `jitter`（巡更抖动 / 看片计时 / 串内歇息 / 收尾打卡） | 95 | `cmd_jitter` | `jitter.py:84`（`--watch <秒>` `--min-min` `--rest` `--close`） |
-| `check-reply`（匿名可见性） | 109 | `cmd_check_reply` → `visible_anon` | `comment.py:373` |
-| `rate`（看/改频控） | 114 | `cmd_rate` | `comment.py:142` |
-| `feedback` | 120 | `cmd_feedback` | `feedback.py:12` |
-| `draft` (new/list/approve/discard/stats) | 129 | `cmd_draft` | `draft.py:44` |
-| `comment-check`（水军快筛） | 140 | `cmd_comment_check` | `comment.py:199` |
-| `comment`（自发评论） | 145 | `cmd_comment` | `comment.py:249` |
-| `dynamic`（发动态） | 152 | `cmd_dynamic` | `dynamic.py:15` |
-| `dynamic-del`（删动态） | 157 | `cmd_dynamic_del` | `dynamic.py:59` |
-| `msg`（发私信） | 162 | `cmd_msg` | `notify.py:18` |
-| `dm`（读私信） | 168 | `cmd_dm` | `notify.py:73` |
-| `notify`（@我/回复我） | 175 | `cmd_notify` | `notify.py:135` |
-| `stats` | 179 | `cmd_stats` | `feedback.py:43` |
-| `verify-params` | 181 | `cmd_verify_params` | `verify_params.py:214` |
-| `config` (set/restore/log/observe/propose/approve/reject/proposals) | 185 | `cmd_cfg_*` | `cfg_tool.py:137` |
+| `check-reply`（匿名可见性） | 118 | `cmd_check_reply` → `visible_anon`（结果写 `visibility-log.jsonl`） | `comment.py:374` |
+| `visibility-check`（批量复查待验证的写操作） | 123 | `cmd_visibility_check` | `comment.py:386`（`--yes` 真查；`--grace-min` 默认 30；`--limit` 默认 5） |
+| `rate`（看/改频控） | 132 | `cmd_rate` | `comment.py:143` |
+| `feedback` | 138 | `cmd_feedback` | `feedback.py:12` |
+| `draft` (new/list/approve/discard/stats) | 147 | `cmd_draft` | `draft.py:44` |
+| `comment-check`（水军快筛） | 158 | `cmd_comment_check` | `comment.py:200` |
+| `comment`（自发评论） | 163 | `cmd_comment` | `comment.py:250` |
+| `dynamic`（发动态） | 170 | `cmd_dynamic` | `dynamic.py:15` |
+| `dynamic-del`（删动态） | 175 | `cmd_dynamic_del` | `dynamic.py:59` |
+| `msg`（发私信） | 180 | `cmd_msg` | `notify.py:18` |
+| `dm`（读私信） | 186 | `cmd_dm` | `notify.py:73` |
+| `notify`（@我/回复我） | 193 | `cmd_notify` | `notify.py:135` |
+| `stats` | 197 | `cmd_stats` | `feedback.py:43` |
+| `verify-params` | 199 | `cmd_verify_params` | `verify_params.py:214` |
+| `config` (set/restore/log/observe/propose/approve/reject/proposals) | 203 | `cmd_cfg_*` | `cfg_tool.py:137` |
 | `engagement`（活跃度） | 227 | `cmd_engagement` | `feedback.py:65` |
 
 独立入口（非 radar.py）：`python scripts/frames.py --bv ...` → `media/frames.py:main`。
@@ -125,20 +126,21 @@ graph TD
 |---|---|---|
 | **请求退避 / 熔断**（指数退避、429、-412 风控、连续 3 次熔断） | `client.py` | `_retry_sleep:28` `_note_fail:37` `get:43` `post_json:111` `post_form:144` |
 | **wbi 签名 / csrf 提取** | `client.py` | `MIX:19` `wbi_keys:92` `wbi_sign:100` `csrf_from_cookie:106` |
-| **写冷却**（两次写操作最短间隔 `write.cooldown_sec`） | `gates.py` | `_write_cooldown:46` |
-| **通用写闸**（enabled + per_hour/per_day 频控） | `gates.py` | `_write_gate:73` |
-| **连续失败自动关闸**（3 次 → 关 `write.<kind>.enabled` / `mention.enabled`） | `gates.py` `comment.py` | `_write_fail:95`；`note_failure:15`；调用点 `comment.py:102` `:281`、`dynamic.py:48`、`notify.py:64`、`draft.py:171` |
-| **写账本**（`write-log.jsonl` / `mention-log.jsonl`） | `gates.py` | `_record_write:123` `write_log:33` `mention_log:128` `_ago_h:141` |
+| **写冷却**（两次写操作最短间隔 `write.cooldown_sec`） | `gates.py` | `_write_cooldown:124` |
+| **通用写闸**（enabled + per_hour/per_day 频控） | `gates.py` | `_write_gate:151` |
+| **连续失败自动关闸**（3 次 → 关 `write.<kind>.enabled` / `mention.enabled`） | `gates.py` `comment.py` | `_write_fail:173`；`note_failure:93`；调用点 `comment.py:103` `:318`、`dynamic.py:48`、`notify.py:64`、`draft.py:171` |
+| **阿瓦隆软拦熔断**（code=0 但匿名不可见：复查账本 + 24h 内 3 次 → 关写开关 + `ALERTS.md`） | `gates.py` `comment.py` | `record_visibility:239` `pending_visibility:248` `soft_block_count:281` `fuse_if_soft_blocked:287` `_alert:317`；命令 `cmd_visibility_check` `comment.py:386` |
+| **写账本**（`write-log.jsonl` / `mention-log.jsonl` / `visibility-log.jsonl`） | `gates.py` | `_record_write:203` `write_log:111` `mention_log:326` `visibility_log:234` `_ago_h:339` |
 | **搜索**（wbi search/type，按天数/排序过滤） | `browse.py` | `cmd_search:31` |
 | **字幕读取**（`player/wbi/v2` → 字幕 CDN） | `browse.py` | `fetch_subtitle_text:122` |
 | **字幕可信度校验**（语速 3~15 字/秒、两次不一致则判不可信） | `browse.py` | `cmd_sub:146` |
 | **seen 账本**（只做 @ 去重；巡更不读不写，已读看平台 `liked`） | `browse.py` | `cmd_seen:173` |
 | **平台已赞查询**（`archive/has/like`，已赞跳过） | `browse.py` | `cmd_liked:111` |
-| **@ 主号 / 楼中楼回复** | `comment.py` | `cmd_reply:39` |
-| **发评论原语**（POST `/x/v2/reply/add`） | `comment.py` | `post_reply:20`（`draft.py:114` 复用） |
-| **自发评论** | `comment.py` | `cmd_comment:249` |
-| **评论区水军快筛** | `comment.py` | `fetch_hot_comments:185` `cmd_comment_check:199` |
-| **匿名可见性自检**（阿瓦隆） | `comment.py` | `anon_get:335` `visible_anon:346` |
+| **@ 主号 / 楼中楼回复** | `comment.py` | `cmd_reply:40` |
+| **发评论原语**（POST `/x/v2/reply/add`） | `comment.py` | `post_reply:21`（`draft.py:114` 复用） |
+| **自发评论** | `comment.py` | `cmd_comment:250` |
+| **评论区水军快筛** | `comment.py` | `fetch_hot_comments:186` `cmd_comment_check:200` |
+| **匿名可见性自检**（阿瓦隆；当场只记未定，过宽限期后 `visibility-check` 复查） | `comment.py` | `anon_get:336` `visible_anon:347` `cmd_check_reply:374` `cmd_visibility_check:386` |
 | **陌生人草稿状态机**（pending→approved/discarded/expired/failed） | `draft.py` | `cmd_draft:44` `load_drafts:23` `save_drafts:38` |
 | **通知（@我 / 回复我）** | `notify.py` | `cmd_notify:135` `radar_unread:198` |
 | **私信读 + 时间水位** | `notify.py` | `cmd_dm:73` |
@@ -168,7 +170,7 @@ graph TD
 | `comment_check` | `num` `warn_ratio` `name_keywords` `ai_patterns` | `comment.py:190-194` | 水军快筛参数（`name_keywords` 也被 `draft.py:66` 用来拒水军昵称入稿） |
 | `draft` | `enabled` `per_12h` `per_24h` `reply_interval_days` `forbid` | `draft.py:61-148` | 草稿开关 / 频控 / 同人 30 天 / 敏感词 |
 | `write.<kind>` | `enabled` `per_hour` `per_day` `forbid` `allow_mid` `same_video_once` | `gates.py:79`；`comment.py:257-268`；`dynamic.py:27`；`notify.py:82` | 写操作闸（kind = `comment`/`dynamic`/`message`） |
-| `write` | `cooldown_sec` | `comment.py:98` `:268`、`draft.py:164`、`dynamic.py:41`、`notify.py:51` | 写冷却秒数（本机 config 60；代码缺省 120） |
+| `write` | `cooldown_sec` | `comment.py:101` `:280`、`draft.py:164`、`dynamic.py:41`、`notify.py:51` | 写冷却秒数（本机 config 60；代码缺省 120） |
 | `budget` | `max_push_per_round` `min_total_score` | `comment.py`（`floor = 14 if raw is None else int(raw)`；`floor > 0` 才卡分） | `min_total_score` 2026-11-02 起是 `comment --score` 硬闸；**11-13 老板「不要设定阈值」→ 置 0 = 不卡分**（0 不再被旧写法的 `or 14` 吞回）。`max_push_per_round` 代码不读，只在 SKILL/charter 层遵守 |
 | `schedule` | `mode` `rrule` | 由 `schedule.py` 写 | 记录，供报告引用；DSH 用 `schedule_create` 建任务 |
 
@@ -191,6 +193,8 @@ graph TD
 | `mention-fails.json` | `gates.note_failure` | @ 失败计数（≥3 关闸） |
 | `write-log.jsonl` | `gates._record_write` | 所有写操作账本（频控/冷却靠它） |
 | `write-fails-<kind>.json` | `gates._write_fail` | 写失败计数（≥3 关闸） |
+| `visibility-log.jsonl` | `gates.record_visibility` | 可见性复查账本（追加式：ts/bv/rpid/visible_anon）；软拦熔断靠它 |
+| `ALERTS.md` | `gates._alert` | 告警落盘（stderr 没人看，下一巡必须能读到） |
 | `drafts.jsonl` | `draft.load/save_drafts` | 草稿状态机 |
 | `dm-state.json` | `notify.cmd_dm` | 私信时间水位 |
 | `notify-state.json` | `notify.cmd_notify` | @/回复 时间水位 |
@@ -214,7 +218,7 @@ graph TD
 | `/x/player/wbi/playurl`（抽帧直链） | `media/frames.py:103` |
 | `/x/v2/reply/add`（发评论/@/回复） | `comment.py:20`（`post_reply`）、`comment.py:309`（自发） |
 | `/x/v2/reply?sort=2`（热评） | `comment.py:187` |
-| `/x/v2/reply/wbi/main`（匿名读评论，验证可见性） | `comment.py:359` |
+| `/x/v2/reply/wbi/main`（匿名读评论，验证可见性） | `comment.py:360` |
 | `/x/msgfeed/at` `/x/msgfeed/reply` `/x/msgfeed/unread` | `notify.py:169-177` `:198` |
 | `/x/dynamic/feed/create/dyn`（发动态，**只吃 JSON body**） | `dynamic.py:60` |
 | `dynamic_svr/rm_dynamic`（删动态） | `dynamic.py:73` |
@@ -247,6 +251,7 @@ cd <skill>/scripts && python -m unittest discover tests -v
 | `test_schedule.py` | rrule 生成（DAILY+BY 部件 / MINUTELY 间隔无 BY / 随机分钟范围 / 拨钟提前量） | 10 例 |
 | `test_text_fold.py` | 字幕折行 `fold_text`（不丢字 / 每行不超宽 / 优先句末标点 / 无标点硬切 / `--wrap 0` 原样）+ 每个入口脚本都调 `enable_utf8_stdout` + `sub --wrap` 解析 | 13 例 |
 | `test_write_cooldown.py` | 写冷却（两账本取最新） | 5 例 |
+| `test_visibility.py` | 阿瓦隆软拦（复查队列宽限期/去重/排除楼中楼、24h 滚动窗口计数、阈值才熔断且不重复写配置、告警落盘、账本追加不覆盖） | 16 例 |
 
 **规矩**：改核心闸逻辑（draft/engagement/冷却/退避）**必须跑一遍全绿**；新功能补测试。全量用例数只写在 `AGENTS.md`（`tests/test_docs_consistency.py` 会比），这里不重复。
 

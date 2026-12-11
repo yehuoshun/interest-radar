@@ -205,6 +205,124 @@ def _record_write(d, rec: dict):
         fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
 
 
+# ── 阿瓦隆软拦（code=0 但匿名不可见）也要进熔断 ─────────────────────────────
+# 来由（2026-12-12）：硬失败计数只认 API 的非 0 code，而阿瓦隆拦人是 code=0、
+# 评论「发成功」但别人看不到。旧账本里 20 条 @ 全部 visible_anon=false，
+# 「连续 3 次失败自动关闸」一次都没触发过。
+
+VIS_RECHECK_SEC = 1800      # 发出后多久复查可见性（当场查太早，审核延迟会假阴）
+SOFT_BLOCK_THRESHOLD = 3    # 24 小时内几次「匿名不可见」就熔断
+SOFT_BLOCK_WINDOW_H = 24
+
+
+def _read_jsonl(f):
+    """读 jsonl 账本；文件不存在 / 坏行都跳过（账本只追加，坏行不该炸主流程）。"""
+    out = []
+    if not f.exists():
+        return out
+    for line in f.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            out.append(json.loads(line))
+        except Exception:  # noqa: BLE001
+            continue
+    return out
+
+
+def visibility_log(d):
+    """可见性复查结果（visibility-log.jsonl）：每行 {ts,bv,rpid,visible_anon}。"""
+    return _read_jsonl(d / "visibility-log.jsonl")
+
+
+def record_visibility(d, bv, rpid, vis):
+    """记一条复查结果（True/False/None），返回记录。追加写，不改原账本。"""
+    rec = {"ts": datetime.now().isoformat(timespec="seconds"), "bv": bv,
+           "rpid": str(rpid), "visible_anon": vis}
+    with (d / "visibility-log.jsonl").open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    return rec
+
+
+def pending_visibility(d, grace_sec=VIS_RECHECK_SEC, now=None):
+    """还没复查、且已过宽限期的顶层写操作（@ / 自发评论）。
+
+    来源是 mention-log 与 write-log（它们是客观发出的记录）；复查结果单独落
+    visibility-log，不回头改原账本（追加式，可追溯）。
+    楼中楼（reply_to）不算：接口对所有人返回 0，查不出真假。
+    """
+    now = now or datetime.now()
+    done = {(r.get("bv"), str(r.get("rpid"))) for r in visibility_log(d)}
+    out = []
+    for fname in ("mention-log.jsonl", "write-log.jsonl"):
+        for r in _read_jsonl(d / fname):
+            if r.get("kind") not in ("mentioned", "comment"):
+                continue
+            if r.get("reply_to"):
+                continue
+            rpid = r.get("rpid")
+            if not rpid:
+                continue
+            key = (r.get("bv"), str(rpid))
+            if key in done:
+                continue
+            try:
+                age = (now - datetime.fromisoformat(str(r.get("ts")))).total_seconds()
+            except Exception:  # noqa: BLE001
+                continue
+            if age < grace_sec:
+                continue
+            out.append({"bv": r.get("bv"), "rpid": str(rpid), "kind": r.get("kind"),
+                        "age_min": int(age // 60)})
+    return out
+
+
+def soft_block_count(d, hours=SOFT_BLOCK_WINDOW_H):
+    """最近 N 小时内「匿名不可见」的次数（滚动窗口，从 visibility-log 现算）。"""
+    return sum(1 for r in visibility_log(d)
+               if r.get("visible_anon") is False and _ago_h(r) < hours)
+
+
+def fuse_if_soft_blocked(d, kind):
+    """软拦累计到阈值就关掉对应开关，并留一条告警。返回当前窗口内次数。
+
+    kind='mention' → mention.enabled；kind='comment' → write.comment.enabled。
+    已经是关的就不重复写配置（避免每次都产生一份 bak）。
+    """
+    n = soft_block_count(d)
+    if n < SOFT_BLOCK_THRESHOLD:
+        return n
+    cfg = read_config()
+    if kind == "mention":
+        already = not (cfg.get("mention") or {}).get("enabled", True)
+    else:
+        already = not ((cfg.get("write") or {}).get(kind) or {}).get("enabled", True)
+    if not already:
+        try:
+            def _m(c):
+                if kind == "mention":
+                    c.setdefault("mention", {})["enabled"] = False
+                else:
+                    c.setdefault("write", {}).setdefault(kind, {})["enabled"] = False
+                return c
+
+            atomic_write_config(d, _m)
+        except BaseException:  # noqa: BLE001 —— 熔断是降级路径，关不上也不能炸主流程
+            pass
+    _alert(d, f"阿瓦隆软拦：24 小时内 {n} 次匿名不可见 → 已关 {kind} 写开关，等本人来看")
+    return n
+
+
+def _alert(d, msg: str):
+    """告警落盘（ALERTS.md，追加式）—— stderr 没人看，下一巡必须能读到。"""
+    try:
+        with (d / "ALERTS.md").open("a", encoding="utf-8") as fh:
+            fh.write(f"- {time.strftime('%Y-%m-%d %H:%M:%S')} {msg}\n")
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def mention_log(d):
     """读 mentions 发出记录（带时间戳）。"""
     out = []
