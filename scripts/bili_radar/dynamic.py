@@ -9,7 +9,7 @@ from datetime import datetime
 
 from bili_radar.client import csrf_from_cookie, get, post_form, post_json
 from bili_radar.core import API, cookie_path, die, load_cookie, read_config, state_dir
-from bili_radar.gates import _record_write, _write_cooldown, _write_fail, _write_gate
+from bili_radar.gates import _record_write, _write_cooldown, _write_fail, _write_gate, write_gap
 
 
 def cmd_dynamic(a):
@@ -38,7 +38,7 @@ def cmd_dynamic(a):
         print(json.dumps(out, ensure_ascii=False, indent=2))
         print("（干跑：要真发请加 --yes）", file=sys.stderr)
         return
-    _write_cooldown(state_dir(), float(read_config().get("write", {}).get("cooldown_sec", 120) or 120))
+    _write_cooldown(state_dir(), *write_gap(state_dir()))
     # 实测（2026-10-19）：本接口只吃 JSON body `{"dyn_req":{...}}`；
     # 用 application/x-www-form-urlencoded 会 -400 请求错误，raw dyn_req 会 4100001 参数错误。
     dyn_req = {"content": {"contents": [{"raw_text": text, "type": 1, "biz_id": ""}]}, "scene": 1}

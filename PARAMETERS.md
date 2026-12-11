@@ -52,7 +52,7 @@
 | `per_hour` | 0 | 维护者 | 热加载 · 闸⑥ | ✅ 接线（comment.py:64）——**实际生效项**；11-13 12:02 由 1→2（`chg-20261113-120250-b0414b`），同日 17:43 老板「其实限制可以去掉」→ **2→0（0 = 不限）**（`chg-20261113-174410-8d86d1`） |
 | `per_day` | 0 | 维护者 | 热加载 · 闸⑥ | ✅ 接线（comment.py:64） |
 | `min_score` | 0 | 维护者 | —— | 💤 死配置：全代码+tests 零引用；**11-13 老板「不要设定阈值」→ 17→0（`chg-20261113-131457-3c5bcb`）**，两个分数闸（它和 `budget.min_total_score`）一起作废，判断交回模型 |
-| `template` | 兜底文案 | 维护者 | —— | 💤 死配置：comment.py:80 用硬编码兜底「@{name} 这个值得看一眼」，template 从不被读 |
+| `template` | 兜底文案 | 维护者 | —— | 💤 死配置：2026-12-12 起连硬编码兜底都删了（@ 必须显式 `--text`，没正文直接拒发），template 更不会被读 |
 | `forbid` | 敏感词表 | 维护者 | 热加载 · 闸⑤ | ✅ 接线（comment.py:86） |
 | 正文 ≤150 字 + 必须含 @ | —— | 代码 | 闸④ | ✅ 接线（comment.py:83-84，代码常量 🔒） |
 
@@ -75,7 +75,8 @@
 
 | 参数 | 运行值 | 读取点 |
 |---|---|---|
-| `write.cooldown_sec` | 60 | comment.py:99/269、dynamic.py:41、notify.py:51 |
+| `write.cooldown_sec` | 60 | 所有写操作（评论/@/动态/私信/点赞）都过 `gates._write_cooldown`；调用方用 `gates.write_gap` 读它 |
+| `write.cooldown_jitter_sec` | 0 | 同上：实际间隔在 `[cooldown_sec, cooldown_sec + jitter]` 里随机掷（0 = 固定间隔，旧行为） |
 | `write.dynamic.enabled / per_hour / per_day / forbid` | true / 0 / 3 / 词表 | dynamic.py:27、gates.py:79 |
 | `write.message.enabled / per_hour / per_day / allow_mid / forbid` | true / 0 / 5 / [主号] / 词表 | gates.py:79、notify.py（白名单硬闸） |
 | `write.comment.enabled / per_hour / per_day / same_video_once / forbid` | true / **1** / **10** / true / 词表 | gates.py:146-151（闸⑤）、comment.py（per_hour 11-13 由 3 收到 1、17:43 再归零 = 不限：老板「其实限制可以去掉」；**11-16 12:24 老板「降低写评论的频率」→ per_hour 0→1、per_day 0→10**，账本 chg-20261116-122456-74d8f3 / chg-20261116-122456-f7e0ec） |
@@ -130,7 +131,7 @@
 | 2 | ✅ 已澄清 | `max_push_per_round=1` 但 SKILL.md 说「只推 0-3 条」——**审计时误判：两处「推送」语义不同** | **11-02 老板拍板 AA：语义分层**——config `max_push` = @ 主号 ≤1（10-27 `_push_note`）；SKILL.md:84 / charter:24「0-3 条」= 汇报候选清单（≠ @）。两处已加注防再漂；模板 `max_push_per_round` 3→1 对齐（此前模板与真实 config 漂移） |
 | 3 | 💤 卫生 | `budget.*` 三键一度全零引用 —— **目前已处置 2/3（B2）**：`max_subtitles_per_round` 已删；`min_total_score` 已接线为 `comment --score` 硬闸；剩 `max_push_per_round`（=1 vs SKILL.md 0-3）随 #2 一起裁 | 曾误导维护者；现 #2 待裁期间该键改写无效 |
 | 4 | 💤 卫生 | `mention.min_score=17` 幽灵值：SKILL.md 只写「≥ min_score」不写数值，**没有任何执行者知道 17** | @ 阈值实际退化到 14 |
-| 5 | 💤 卫生 | `mention.template` 死配置（fallback 硬编码） | 改模板不生效 |
+| 5 | 💤 卫生 | `mention.template` 死配置（2026-12-12 起 @ 必须显式 `--text`，连兜底文案都没了） | 改模板不生效 |
 | 6 | ⚠️ 语义 | `mention.per_round` 未入代码闸（真正生效的是 per_hour） | 改 per_round 无效；11-13 17:43 起 `per_hour=0`，@ 已不再有条数上限，只剩写冷却 + 同一视频一次 |
 
 **处置进度（B1/B2 + 口径裁决已执行部分，2026-11-02）**

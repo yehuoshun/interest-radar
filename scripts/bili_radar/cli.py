@@ -81,7 +81,7 @@ def build_parser():
 
     s = sub.add_parser("reply")
     s.add_argument("--bv", required=True)
-    s.add_argument("--text", help="评论正文（默认「@昵称 这个值得看一眼」）")
+    s.add_argument("--text", help="评论正文（必填：没有默认模板了，@ 必须写一句具体的话）")
     s.add_argument("--reply-to", dest="reply_to", help="楼中楼：回复某条评论的 rpid（带上 root/parent）")
     s.add_argument("--yes", action="store_true", help="真正发出（默认干跑，只打印会发什么）")
     s.set_defaults(fn=cmd_reply)

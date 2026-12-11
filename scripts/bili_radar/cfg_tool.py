@@ -35,6 +35,7 @@ SENSITIVE = {
     "mention.per_round", "mention.per_hour", "mention.per_day",
     # 写操作闸（dynamic / message / comment + 总冷却）
     "write.cooldown_sec",
+    "write.cooldown_jitter_sec",
     "write.dynamic.enabled", "write.dynamic.per_hour", "write.dynamic.per_day",
     "write.dynamic.forbid",
     "write.message.enabled", "write.message.per_hour", "write.message.per_day",
@@ -57,7 +58,7 @@ PROPOSALS_FILE = "proposals.json"
 KNOWN_NOTES = [
     (("mention", "per_round"), "💤 死配置：代码闸只读 per_hour/per_day，这个值改了不生效（PARAMETERS.md #6）"),
     (("mention", "min_score"), "💤 死配置：没有任何执行者知道这个值（PARAMETERS.md #4）"),
-    (("mention", "template"), "💤 死配置：comment.py 用硬编码兜底文案（PARAMETERS.md #5）"),
+    (("mention", "template"), "💤 死配置：@ 必须显式 --text，代码不读模板（PARAMETERS.md #5）"),
     (("budget", "min_total_score"), "✅ B2 硬闸阈值（2026-11-02 转正；11-18 起属敏感项）：comment --score < 它会被 code 拒发"),
     (("budget", "max_push_per_round"), "⚠️ 漂移：SKILL.md 仍写「只推 0-3 条」，模型看到的真值是 0-3（PARAMETERS.md #2）"),
 ]
